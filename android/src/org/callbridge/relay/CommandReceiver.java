@@ -16,6 +16,19 @@ public class CommandReceiver extends BroadcastReceiver {
         if (key == null) {
             key = "broadcast";
         }
+        if ("org.callbridge.relay.ACTION".equals(intent.getAction())) {
+            // Trial: record which action came back, for the Sailfish side to read.
+            try {
+                java.io.File f = new java.io.File(RelayService.exchangeDir(),
+                        "action-" + System.currentTimeMillis() + ".reply");
+                java.io.FileOutputStream out = new java.io.FileOutputStream(f);
+                out.write((key + "\t" + intent.getStringExtra("label")).getBytes("UTF-8"));
+                out.close();
+            } catch (Exception e) {
+                android.util.Log.w(RelayService.TAG, "action: " + e);
+            }
+            return;
+        }
         if ("org.callbridge.relay.CANCEL".equals(intent.getAction())) {
             Notifier.cancel(context, key);
             return;

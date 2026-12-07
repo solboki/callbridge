@@ -77,7 +77,7 @@ final class Notifier {
                 }
             }
             post(ctx, key, kind, title, text, ev.optString("category", ""),
-                    decodeIcon(ev.optString("icon_png", "")), ev.optString("icon_as", "large"));
+                    decodeIcon(ev.optString("icon_png", "")), ev.optString("icon_as", "large"), ev);
         }
         return true;
     }
@@ -112,6 +112,15 @@ final class Notifier {
         return null;
     }
 
+    /** Broadcast sent back to CommandReceiver when an action is chosen (on the watch, say). */
+    static PendingIntent actionIntent(Context ctx, String key, String label) {
+        Intent i = new Intent(ctx, CommandReceiver.class)
+                .setAction("org.callbridge.relay.ACTION")
+                .putExtra("key", key).putExtra("label", label);
+        return PendingIntent.getBroadcast(ctx, (key + label).hashCode(), i,
+                PendingIntent.FLAG_UPDATE_CURRENT);
+    }
+
     static void cancel(Context ctx, String key) {
         NotificationManager nm =
                 (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
@@ -119,7 +128,7 @@ final class Notifier {
     }
 
     static void post(Context ctx, String key, String kind, String title, String text) {
-        post(ctx, key, kind, title, text, "", null, "");
+        post(ctx, key, kind, title, text, "", null, "", null);
     }
 
     /** PNG picture carried by the event in base64, or null. */
@@ -144,7 +153,8 @@ final class Notifier {
      * itself; otherwise it follows the kind of event.
      */
     static void post(Context ctx, String key, String kind, String title, String text,
-                     String category, android.graphics.Bitmap icon, String iconAs) {
+                     String category, android.graphics.Bitmap icon, String iconAs,
+                     JSONObject ev) {
         NotificationManager nm =
                 (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
 
@@ -194,6 +204,48 @@ final class Notifier {
             }
         }
 
-        nm.notify(idFor(key), b.build());
+        // Trial: fields the Sailfish side may set freely, to find out what
+        // makes the watch app treat a notification as an incoming call.
+        if (ev != null) {
+            try {
+                JSONObject ex = ev.optJSONObject("extras");
+                if (ex != null) {
+                    android.os.Bundle bundle = new android.os.Bundle();
+                    java.util.Iterator<String> it = ex.keys();
+                    while (it.hasNext()) {
+                        String k = it.next();
+                        Object v = ex.get(k);
+                        if (v instanceof Integer) {
+                            bundle.putInt(k, (Integer) v);
+                        } else if (v instanceof Boolean) {
+                            bundle.putBoolean(k, (Boolean) v);
+                        } else {
+                            bundle.putString(k, String.valueOf(v));
+                        }
+                    }
+                    b.addExtras(bundle);
+                }
+                org.json.JSONArray actions = ev.optJSONArray("actions");
+                for (int i = 0; actions != null && i < actions.length(); i++) {
+                    b.addAction(0, actions.getString(i), actionIntent(ctx, key, actions.getString(i)));
+                }
+                if (ev.optBoolean("ongoing", false)) {
+                    b.setOngoing(true);
+                }
+                if (ev.optBoolean("fullscreen", false)) {
+                    // A broadcast, so that nothing opens on the screen.
+                    b.setFullScreenIntent(actionIntent(ctx, key, "fullscreen"), true);
+                }
+            } catch (Exception e) {
+                Log.w(RelayService.TAG, "trial fields: " + e);
+            }
+        }
+
+        try {
+            nm.notify(idFor(key), b.build());
+        } catch (Exception e) {
+            Log.w(RelayService.TAG, "notification refused: " + e);
+            RelayService.lastError = String.valueOf(e);
+        }
     }
 }
