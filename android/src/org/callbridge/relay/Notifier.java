@@ -76,7 +76,7 @@ final class Notifier {
                     text = ev.optString("label", "Appel entrant") + " · " + number;
                 }
             }
-            post(ctx, key, kind, title, text);
+            post(ctx, key, kind, title, text, ev.optString("category", ""));
         }
         return true;
     }
@@ -118,6 +118,18 @@ final class Notifier {
     }
 
     static void post(Context ctx, String key, String kind, String title, String text) {
+        post(ctx, key, kind, title, text, "");
+    }
+
+    /**
+     * The Android category decides which icon the watch shows: Garmin Connect
+     * only sends an app's own icon for the apps it knows, and picks a generic
+     * one from the category for the others (an envelope for "email", a
+     * message bubble by default). The Sailfish service may name the category
+     * itself; otherwise it follows the kind of event.
+     */
+    static void post(Context ctx, String key, String kind, String title, String text,
+                     String category) {
         NotificationManager nm =
                 (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
 
@@ -143,7 +155,9 @@ final class Notifier {
                 .setOnlyAlertOnce(true)
                 .setVisibility(Notification.VISIBILITY_PRIVATE);
 
-        if ("call".equals(kind) || "missed".equals(kind)) {
+        if (category != null && category.length() > 0) {
+            b.setCategory(category);
+        } else if ("call".equals(kind) || "missed".equals(kind)) {
             b.setCategory(Notification.CATEGORY_CALL);
         } else if ("sms".equals(kind)) {
             b.setCategory(Notification.CATEGORY_MESSAGE);
