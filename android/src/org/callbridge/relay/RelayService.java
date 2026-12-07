@@ -81,11 +81,20 @@ public class RelayService extends Service {
     private FileObserver observer;
     private File dir;
 
+    /** Trial builds under another package name use a folder of their own. */
+    static volatile String dirName = DIR_NAME;
+
+    static void init(Context ctx) {
+        String p = ctx.getPackageName();
+        dirName = "org.callbridge.relay".equals(p) ? DIR_NAME : DIR_NAME + "-" + p;
+    }
+
     static File exchangeDir() {
-        return new File(Environment.getExternalStorageDirectory(), DIR_NAME);
+        return new File(Environment.getExternalStorageDirectory(), dirName);
     }
 
     static void start(Context ctx) {
+        init(ctx);
         Intent i = new Intent(ctx, RelayService.class);
         try {
             if (Build.VERSION.SDK_INT >= 26) {
@@ -124,6 +133,7 @@ public class RelayService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
+        init(this);
         startForeground(FG_ID, buildOngoing());
         dir = exchangeDir();
         if (!dir.exists() && !dir.mkdirs()) {

@@ -12,6 +12,7 @@ import android.content.Intent;
 public class CommandReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context context, Intent intent) {
+        RelayService.init(context);
         String key = intent.getStringExtra("key");
         if (key == null) {
             key = "broadcast";

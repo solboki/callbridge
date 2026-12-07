@@ -43,6 +43,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        RelayService.init(this);
 
         // Woken up by the Sailfish service after AppSupport restarted: start
         // the relay and close at once, without showing anything.

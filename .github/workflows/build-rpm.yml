@@ -69,6 +69,9 @@ jobs:
             export RELEASE=0.ci${{ github.run_number }}
           fi
           ./make-dist.sh
+          # Trial: the same relay under the package name of Android's dialer
+          PACKAGE=com.android.dialer APK_NAME=Callbridge-dialer.apk sh android/build.sh
+          cp android/Callbridge-dialer.apk dist/
           rm -f dist/*.tar.gz "$RUNNER_TEMP/callbridge.keystore"
           rpm -qpi dist/*.rpm
           rpm -qplv dist/*.rpm

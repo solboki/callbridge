@@ -14,8 +14,9 @@ mkdir -p "$B/gen" "$B/obj"
 python3 make_icons.py
 
 # 1. Resources and R.java
+# PACKAGE builds the same app under another Android package name (trial).
 aapt package -f -m -J "$B/gen" -M AndroidManifest.xml -S res -I "$SDK" \
-    -F "$B/unsigned.apk"
+    ${PACKAGE:+--rename-manifest-package "$PACKAGE"} -F "$B/unsigned.apk"
 
 # 2. Compile Java (Java 8 bytecode, no lambdas)
 javac -source 8 -target 8 -bootclasspath "$SDK" -encoding UTF-8 \
@@ -39,6 +40,6 @@ if [ ! -f "$KS" ]; then
         -dname "CN=Callbridge, O=Callbridge, C=FR" >/dev/null 2>&1
 fi
 KS_PW="$PW" apksigner sign --ks "$KS" --ks-pass env:KS_PW --key-pass env:KS_PW \
-    --out Callbridge.apk "$B/aligned.apk"
-apksigner verify Callbridge.apk
-echo "OK : $(pwd)/Callbridge.apk"
+    --out "${APK_NAME:-Callbridge.apk}" "$B/aligned.apk"
+apksigner verify "${APK_NAME:-Callbridge.apk}"
+echo "OK : $(pwd)/${APK_NAME:-Callbridge.apk}"
