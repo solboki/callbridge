@@ -58,13 +58,15 @@ You need a phone running Sailfish OS with Android AppSupport. Callbridge was dev
 
 You also need your watch's companion app, installed in AppSupport and already paired. Callbridge was tested with Garmin Connect. Nothing in it is specific to Garmin: any companion app that forwards Android notifications should work.
 
-Finally, developer mode must be enabled (Settings, then Developer tools), and so must the installation of untrusted software.
+Finally, to install the package from the terminal or the file manager, developer mode must be enabled (Settings, then Developer tools), and so must the installation of untrusted software.
 
 ## Installation
 
-Download the latest Sailfish package, `callbridge-X.Y.Z-1.noarch.rpm`, from the [Releases page](https://github.com/solboki/callbridge/releases/latest). X.Y.Z stands for the version number. The Android app is included in this package.
+With [Harpoon](https://github.com/JuhaniLehtimaeki/Harpoon), add `https://github.com/solboki/callbridge` to install the package and follow its updates. Then go on from step 2 below.
 
-**1. Install the Sailfish package.** In the terminal:
+Or download the latest Sailfish package, `callbridge-X.Y.Z-1.noarch.rpm`, from the [Releases page](https://github.com/solboki/callbridge/releases/latest). X.Y.Z stands for the version number. The Android app is included in this package.
+
+**1. Install the Sailfish package.** From Harpoon, or in the terminal:
 
 ```
 devel-su pkcon install-local callbridge-X.Y.Z-1.noarch.rpm
