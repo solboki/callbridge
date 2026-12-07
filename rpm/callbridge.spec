@@ -1,5 +1,5 @@
 Name:           callbridge
-Version:        1.11.0
+Version:        1.12.0
 Release:        %{?relnum}%{!?relnum:1}
 Summary:        Forwards native Sailfish OS calls and SMS to Android AppSupport
 License:        GPL-3.0-or-later
@@ -102,6 +102,9 @@ exit 0
 %{_datadir}/icons/hicolor/*/apps/callbridge.png
 
 %changelog
+* Mon Dec 07 2026 Boris Solodki <solboki@solodki.fr> - 1.12.0-1
+- Icon shown on the watch for each forwarded app: message, mail or calendar.
+
 * Mon Dec 07 2026 Boris Solodki <solboki@solodki.fr> - 1.11.0-1
 - Security: D-Bus is read in binary form; the text of an SMS can no longer forge a notification.
 - Android test receiver closed to other Android apps.

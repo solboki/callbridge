@@ -25,7 +25,7 @@ EOF
 
 # The user chose to forward "Mail", but not "Weather"
 mkdir -p "$WORK/home/.config/callbridge"
-echo '{"apps": ["Mail", "Relay"]}' > "$WORK/home/.config/callbridge/apps.json"
+echo '{"apps": ["Mail", "Relay", "Relay2"], "icons": {"Relay2": "event"}}' > "$WORK/home/.config/callbridge/apps.json"
 
 BUS=$(dbus-daemon --session --fork --print-address=1 --print-pid=1)
 export DBUS_SESSION_BUS_ADDRESS=$(printf '%s\n' "$BUS" | sed -n 1p)
@@ -69,6 +69,9 @@ check "outgoing call ignored" '0611' 0
 check "chosen native app forwarded with its name" \
       '"title": "Mail · Bob", "text": "Meeting moved to 3 pm"'
 check "native app not chosen is not forwarded" 'Rain expected' 0
+check "mail app gets the envelope icon on the watch" '"app": "Mail", "category": "email"'
+check "icon chosen in the settings app wins" '"app": "Relay2", "category": "event"'
+check "calls and SMS carry no category of their own" '"text": "Essai3", "app": "Messages", "ts"'
 
 SEEN=$(cat "$WORK/home/.config/callbridge/seen-apps.json" 2>/dev/null)
 ALL="$SEEN"

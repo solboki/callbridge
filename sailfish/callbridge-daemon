@@ -31,7 +31,7 @@ import sys
 import threading
 import time
 
-VERSION = "1.11.0"
+VERSION = "1.12.0"
 
 # --------------------------------------------------------------------------
 # Configuration
@@ -695,7 +695,8 @@ def seen_recently(sig, window=8.0):
 # Choix des applications (fichier écrit par l'application de réglage)
 #
 # ~/.config/callbridge/apps.json :
-#   {"sms": true, "missed": true, "calls": true, "apps": ["Courriel", ...]}
+#   {"sms": true, "missed": true, "calls": true, "apps": ["Courriel", ...],
+#    "icons": {"Courriel": "email", ...}}
 # Les clés absentes reprennent les valeurs du fichier callbridge.conf.
 #
 # ~/.config/callbridge/seen-apps.json : applications natives ayant déjà
@@ -738,6 +739,35 @@ def wants(key, conf_key):
 def selected_apps():
     apps = choices().get("apps")
     return set(apps) if isinstance(apps, list) else set()
+
+
+# --------------------------------------------------------------------------
+# Icon shown on the watch
+#
+# Garmin Connect sends an app's own icon only for the apps it knows. For the
+# others, Callbridge included, it picks a generic icon from the Android
+# category of the notification. Tried on a Fenix 8 with some twenty
+# categories: "email" gives an envelope, "event" a calendar, and everything
+# else (calls included) the message bubble.
+# --------------------------------------------------------------------------
+
+WATCH_ICONS = ("msg", "email", "event")
+
+
+def guess_icon(app, category):
+    """Icon for an app the user left on "Automatic"."""
+    a, c = app.lower(), category.lower()
+    if "email" in c or "@" in a or any(w in a for w in ("courriel", "mail")):
+        return "email"
+    if "calendar" in c or any(w in a for w in ("calend", "agenda")):
+        return "event"
+    return "msg"
+
+
+def watch_icon(app, category):
+    icons = choices().get("icons")
+    chosen = icons.get(app) if isinstance(icons, dict) else None
+    return chosen if chosen in WATCH_ICONS else guess_icon(app, category)
 
 
 def sender_origin(sender):
@@ -876,10 +906,14 @@ def on_notify(header, args):
         text = body
     else:
         title, text = summary, body
-    drop({"action": "post", "kind": kind,
-          "key": "%s-%d-%d" % (kind, abs(hash((summary, body))) % 10**8,
-                               int(time.time())),
-          "title": title, "text": text, "app": str(app_name)})
+    event = {"action": "post", "kind": kind,
+             "key": "%s-%d-%d" % (kind, abs(hash((summary, body))) % 10**8,
+                                  int(time.time())),
+             "title": title, "text": text, "app": str(app_name)}
+    if kind == "other":
+        # Calls and SMS keep the category the Android relay gives them.
+        event["category"] = watch_icon(app, category)
+    drop(event)
 
 
 # --------------------------------------------------------------------------

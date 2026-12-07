@@ -253,6 +253,7 @@ def send_test(text):
 
 APPS_FILE = os.path.join(CONF_DIR, "apps.json")
 SEEN_FILE = os.path.join(CONF_DIR, "seen-apps.json")
+WATCH_ICONS = ("msg", "email", "event")     # same list as in the service
 CONF_KEYS = {"sms": "FORWARD_SMS", "missed": "FORWARD_MISSED_CALLS",
              "calls": "FORWARD_INCOMING_CALLS"}
 
@@ -291,6 +292,7 @@ def apps():
     """Phone switches and the list of native apps seen so far, newest first."""
     choice = _load(APPS_FILE, {})
     selected = set(choice.get("apps") or [])
+    icons = choice.get("icons") if isinstance(choice.get("icons"), dict) else {}
     phone = {k: choice[k] if isinstance(choice.get(k), bool) else _conf_value(v) == "1"
              for k, v in CONF_KEYS.items()}
     seen = _load(SEEN_FILE, {})
@@ -299,11 +301,13 @@ def apps():
         if not isinstance(info, dict) or info.get("builtin"):
             continue
         item = {"name": name, "enabled": name in selected,
+                "icon": icons.get(name) if icons.get(name) in WATCH_ICONS else "auto",
                 "last": int(info.get("last", 0)), "count": int(info.get("count", 0))}
         (android if info.get("origin") == "android" else native).append(item)
     # Apps chosen earlier but not seen since the list was cleared
     for name in selected - set(seen):
-        native.append({"name": name, "enabled": True, "last": 0, "count": 0})
+        native.append({"name": name, "enabled": True, "last": 0, "count": 0,
+                       "icon": icons.get(name) if icons.get(name) in WATCH_ICONS else "auto"})
     native.sort(key=lambda a: (-a["last"], a["name"].lower()))
     android.sort(key=lambda a: a["name"].lower())
     return {"phone": phone, "native": native, "android": android}
@@ -324,6 +328,19 @@ def set_app(name, enabled):
     if enabled:
         selected.append(name)
     choice["apps"] = sorted(selected, key=str.lower)
+    _save(APPS_FILE, choice)
+    return {"ok": True, "message": ""}
+
+
+def set_icon(name, icon):
+    """Icon the watch shows for an app: "auto", or one of WATCH_ICONS."""
+    choice = _load(APPS_FILE, {})
+    icons = choice.get("icons") if isinstance(choice.get("icons"), dict) else {}
+    if icon in WATCH_ICONS:
+        icons[name] = icon
+    else:
+        icons.pop(name, None)
+    choice["icons"] = icons
     _save(APPS_FILE, choice)
     return {"ok": True, "message": ""}
 

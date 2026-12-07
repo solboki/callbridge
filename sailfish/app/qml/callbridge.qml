@@ -46,6 +46,11 @@ ApplicationWindow {
         "Calls, SMS and the native apps of your choice": "Appels, SMS et les applications natives de votre choix",
         "Clear the list of apps": "Vider la liste des applications",
         "Clearing the list": "Vidage de la liste",
+        "Icon on the watch": "Icône sur la montre",
+        "Automatic": "Automatique",
+        "Message": "Message",
+        "Mail": "Courriel",
+        "Calendar": "Agenda",
         "Phone": "Téléphone",
         "Incoming calls": "Appels entrants",
         "Missed calls": "Appels manqués",
@@ -341,6 +346,8 @@ ApplicationWindow {
         Page {
             id: page
             property var info: ({ phone: {}, native: [], android: [] })
+            readonly property var iconKeys: ["auto", "msg", "email", "event"]
+            readonly property var iconLabels: ["Automatic", "Message", "Mail", "Calendar"]
             function load() { py.call("backend.apps", [], function(r) { page.info = r }) }
             Component.onCompleted: load()
             onStatusChanged: if (status === PageStatus.Active) load()
@@ -413,13 +420,37 @@ ApplicationWindow {
 
                     Repeater {
                         model: page.info.native
-                        TextSwitch {
-                            text: modelData.name
-                            description: page.lastSeen(modelData.last)
-                            checked: modelData.enabled
-                            automaticCheck: false
-                            onClicked: py.call("backend.set_app", [modelData.name, !checked],
-                                               function() { page.load() })
+                        Column {
+                            id: appItem
+                            // The menu's own Repeater has a modelData too.
+                            readonly property string appName: modelData.name
+                            width: appsColumn.width
+                            TextSwitch {
+                                text: modelData.name
+                                description: page.lastSeen(modelData.last)
+                                checked: modelData.enabled
+                                automaticCheck: false
+                                onClicked: py.call("backend.set_app", [modelData.name, !checked],
+                                                   function() { page.load() })
+                            }
+                            // The watch app only knows a few generic icons for
+                            // apps it has no icon of its own for.
+                            ComboBox {
+                                visible: modelData.enabled
+                                label: t("Icon on the watch")
+                                currentIndex: Math.max(0, page.iconKeys.indexOf(modelData.icon))
+                                menu: ContextMenu {
+                                    Repeater {
+                                        model: page.iconKeys
+                                        MenuItem {
+                                            text: t(page.iconLabels[index])
+                                            onClicked: py.call("backend.set_icon",
+                                                               [appItem.appName, modelData],
+                                                               function() { page.load() })
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
 

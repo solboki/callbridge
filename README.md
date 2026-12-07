@@ -104,6 +104,8 @@ The **Test** button sends a notification through the whole chain, from Sailfish 
 
 The **Forwarded apps** page, opened from the main screen, chooses what reaches the watch. Its "Phone" section turns incoming calls, missed calls and SMS on or off. Its "Native apps" section lists the Sailfish apps that have sent at least one notification since the service started, with a switch for each. An app therefore appears only after its first notification: leave the service running, and the list fills up on its own. Only the app's name, the time of its last notification and how often it notifies are kept, never the content of notifications.
 
+Under each app that is turned on, "Icon on the watch" chooses the icon its notifications get: a message bubble, an envelope or a calendar (see "Known limitations" for why there are only three). "Automatic" guesses from the app's name.
+
 Android apps are listed apart, without a switch: they run in AppSupport, so your watch app already sees their notifications, and you choose them in the watch app itself. Forwarding them again would only create duplicates.
 
 The choices are saved in `~/.config/callbridge/apps.json` and take effect at once, without restarting the service.
@@ -205,7 +207,7 @@ The Sailfish service reads notifications on the session bus, as any native app o
 
 You see the call on the watch, but you cannot answer or decline it from your wrist.
 
-The watch shows a message icon, even for a call. Garmin Connect picks the icon itself, following rules it does not document and which seem to rely on a fixed list of known apps. A presentation imitating Android's own phone apps was tried without success, then removed.
+The watch shows a message icon for calls and SMS. Garmin Connect sends an app's own icon only for the apps it knows; for the others, Callbridge included, it picks a generic icon from the Android category of the notification. On a Fenix 8, only two categories give another icon: mail (an envelope) and calendar. They can be chosen for each forwarded native app, under "Icon on the watch" in the "Forwarded apps" page. No category gives a phone icon, and a presentation imitating Android's own phone apps was tried without success, then removed.
 
 Hiding the Android icon relies on the Sailfish home screen honouring `NoDisplay=true`. When the launcher file cannot be edited, it also relies on the home screen reading `~/.local/share/applications`. This has not yet been confirmed on every Sailfish version.
 

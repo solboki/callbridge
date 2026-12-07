@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.12.0 (7 December 2026)
+
+Choose the icon the watch shows for each forwarded app. The "Forwarded apps" page has a new "Icon on the watch" setting under each app that is turned on: Automatic, Message, Mail or Calendar. Left on Automatic, mail apps and accounts get the envelope, calendar apps the calendar, and the others the message bubble.
+
+These are the only three icons available. Garmin Connect sends an app's own icon only for the apps it knows; for the others, Callbridge included, it picks a generic icon from the Android category of the notification. Some twenty categories were tried on a Fenix 8: only "email" and "event" give an icon of their own, and everything else, calls included, shows the message bubble.
+
+Other native apps used to reach the watch with the envelope icon; unless they look like a mail or calendar app, they now show the message bubble until you choose otherwise.
+
+Both the Sailfish package and the Android app must be updated.
+
+
 ## 1.11.0 (7 December 2026)
 
 Security. The Sailfish service now reads D-Bus in binary form, on a connection of its own. It used to parse the text printed by `dbus-monitor`, which prints strings as they are: an SMS written for the purpose could close its own text and add a second, forged notification, shown on the watch under any name. `dbus-monitor` is no longer used.

@@ -104,6 +104,7 @@ async def main():
                   "x-nemo-owner": Variant("s", "apkd-bridge")})
     await notify("Mail", "Bob", "Meeting moved to 3 pm", "x-nemo.email")
     await notify("Weather", "Rain", "Rain expected at 5 pm", "")
+    await notify("Relay2", "Dentist", "Tomorrow 9 am", "")
     # An SMS written to look like the end of its own message followed by a
     # second Notify call, as dbus-monitor would print them: it must come out
     # as one SMS from its real sender, never as a message from "Maman".
