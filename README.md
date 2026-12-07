@@ -62,7 +62,9 @@ Finally, to install the package from the terminal or the file manager, developer
 
 ## Installation
 
-With [Harpoon](https://github.com/JuhaniLehtimaeki/Harpoon), add `https://github.com/solboki/callbridge` to install the package and follow its updates. Then go on from step 2 below.
+[![Add to Harpoon](add-to-harpoon.png)](https://github.com/JuhaniLehtimaeki/Harpoon)
+
+With [Harpoon](https://github.com/JuhaniLehtimaeki/Harpoon), scan this code (or add `https://github.com/solboki/callbridge`) to install the package and follow its updates. Then go on from step 2 below.
 
 Or download the latest Sailfish package, `callbridge-X.Y.Z-1.noarch.rpm`, from the [Releases page](https://github.com/solboki/callbridge/releases/latest). X.Y.Z stands for the version number. The Android app is included in this package.
 
