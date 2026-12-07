@@ -1,6 +1,6 @@
 Name:           callbridge
-Version:        1.10.0
-Release:        1
+Version:        1.11.0
+Release:        %{?relnum}%{!?relnum:1}
 Summary:        Forwards native Sailfish OS calls and SMS to Android AppSupport
 License:        GPL-3.0-or-later
 URL:            https://github.com/solboki/callbridge
@@ -8,7 +8,7 @@ Source0:        %{name}-%{version}.tar.gz
 BuildArch:      noarch
 AutoReqProv:    no
 Requires:       /usr/bin/python3
-Requires:       /usr/bin/dbus-monitor
+Requires:       /usr/bin/dbus-send
 Requires:       /usr/bin/sailfish-qml
 Requires:       sailfishsilica-qt5
 Requires:       pyotherside-qml-plugin-python3-qt5
@@ -51,7 +51,7 @@ install -D -m 0644 README.md %{buildroot}%{_datadir}/callbridge/README.md
 install -D -m 0644 sailfish/app/qml/callbridge.qml %{buildroot}%{_datadir}/callbridge/qml/callbridge.qml
 install -D -m 0644 sailfish/app/qml/backend.py %{buildroot}%{_datadir}/callbridge/qml/backend.py
 install -D -m 0644 sailfish/app/callbridge.desktop %{buildroot}%{_datadir}/applications/callbridge.desktop
-for s in 86 108 128 172; do
+for s in 86 108 128 172 256; do
     install -D -m 0644 icons/callbridge-$s.png %{buildroot}%{_datadir}/icons/hicolor/${s}x${s}/apps/callbridge.png
 done
 
@@ -64,8 +64,21 @@ fi
 exit 0
 
 %preun
-if [ "$1" -eq 0 ] && [ -x /usr/bin/systemctl-user ]; then
-    systemctl-user stop callbridge.service >/dev/null 2>&1 || :
+# Removal (not upgrade): leave nothing running or hidden behind.
+if [ "$1" -eq 0 ]; then
+    if [ -x /usr/bin/systemctl-user ]; then
+        systemctl-user stop callbridge.service >/dev/null 2>&1 || :
+    fi
+    # Show the Android icon again: a hidden app that stays installed could
+    # no longer be found, let alone removed.
+    user=$(getent passwd 100000 2>/dev/null | cut -d: -f1)
+    if [ -n "$user" ]; then
+        su "$user" -c "/usr/bin/callbridge-daemon --icon show" >/dev/null 2>&1 || :
+    fi
+    # Remove the Android relay as well (needs AppSupport to be running).
+    if [ -x /usr/bin/apkd-uninstall ]; then
+        /usr/bin/apkd-uninstall org.callbridge.relay >/dev/null 2>&1 || :
+    fi
 fi
 exit 0
 
@@ -89,6 +102,12 @@ exit 0
 %{_datadir}/icons/hicolor/*/apps/callbridge.png
 
 %changelog
+* Mon Dec 07 2026 Boris Solodki <solboki@solodki.fr> - 1.11.0-1
+- Security: D-Bus is read in binary form; the text of an SMS can no longer forge a notification.
+- Android test receiver closed to other Android apps.
+- Removing the package shows the Android icon again and uninstalls the Android relay.
+- New icon; leftover wake-up marker removed; no contact names in the log.
+
 * Sat Nov 07 2026 Boris Solodki <solboki@solodki.fr> - 1.10.0-1
 - AppSupport denylist for Callbridge: no sound, banner or event in Sailfish.
 - Removed the "On the phone" level and the closing of copies.

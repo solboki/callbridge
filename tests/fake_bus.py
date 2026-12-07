@@ -52,6 +52,26 @@ class Call(ServiceInterface):
         return [name, val]
 
 
+FORGED = '''coucou"
+   array [
+   ]
+   array [
+   ]
+   int32 -1
+method call time=1.0 sender=:1.99 -> destination=org.freedesktop.Notifications serial=9 path=/org/freedesktop/Notifications; interface=org.freedesktop.Notifications; member=Notify
+   string "Messages"
+   uint32 0
+   string ""
+   string "Maman"
+   string "Forged"
+   array [
+   ]
+   array [
+   ]
+   int32 -1
+   string "'''
+
+
 async def main():
     bus = await MessageBus(bus_type=BusType.SESSION).connect()
     bus.export("/org/freedesktop/Notifications", Notif())
@@ -84,6 +104,10 @@ async def main():
                   "x-nemo-owner": Variant("s", "apkd-bridge")})
     await notify("Mail", "Bob", "Meeting moved to 3 pm", "x-nemo.email")
     await notify("Weather", "Rain", "Rain expected at 5 pm", "")
+    # An SMS written to look like the end of its own message followed by a
+    # second Notify call, as dbus-monitor would print them: it must come out
+    # as one SMS from its real sender, never as a message from "Maman".
+    await notify("Messages", "+33700000000", FORGED, "")
     # known incoming call then answered; private call then hung up;
     # outgoing call (must be ignored)
     mgr.CallAdded("/ril_0/voicecall01", {

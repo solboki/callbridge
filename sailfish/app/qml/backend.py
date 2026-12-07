@@ -97,7 +97,8 @@ def _android_desktop():
     """Path of the launcher file AppSupport created for the Android app, if any."""
     for d in DESKTOP_DIRS:
         for path in sorted(glob.glob(os.path.join(d, "*.desktop"))):
-            if "apkd" not in os.path.basename(path) and ANDROID_PACKAGE not in path:
+            # Same rule as the service: the files AppSupport itself creates
+            if not os.path.basename(path).startswith("apkd"):
                 continue
             try:
                 with open(path, encoding="utf-8", errors="replace") as fh:

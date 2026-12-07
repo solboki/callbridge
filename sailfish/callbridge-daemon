@@ -17,20 +17,21 @@ comme une notification Android, que l'application compagnon de la montre
 
 Projet réalisé en « vibe coding » avec Claude Opus 5.5 (Anthropic).
 
-Aucune dépendance autre que python3 et dbus-monitor.
+Aucune dépendance autre que python3 (et dbus-send, pour une vérification).
 Licence : GPL-3.0-or-later
 """
 
 import json
 import os
-import queue
 import re
+import socket
+import struct
 import subprocess
 import sys
 import threading
 import time
 
-VERSION = "1.10.0"
+VERSION = "1.11.0"
 
 # --------------------------------------------------------------------------
 # Configuration
@@ -146,241 +147,272 @@ def csv_set(value):
 
 
 # --------------------------------------------------------------------------
-# Analyse de la sortie de dbus-monitor
+# Listening to D-Bus
+#
+# Messages are read in binary form, on a connection of our own. Earlier
+# versions parsed the text printed by dbus-monitor, which prints strings as
+# they are, quotes and line breaks included: the text of an SMS could close
+# its own string and forge a whole message, hence a notification signed with
+# any name. In binary form every string comes with its length, so a text can
+# never be taken for anything else.
 # --------------------------------------------------------------------------
 
-HEADER_RE = re.compile(
-    r"^(method call|signal|method return|error) time=\S+ sender=(\S+) -> "
-    r"destination=(.*?) serial=(\S+)(?: reply_serial=(\S+))?"
-    r"(?:;? path=(\S+); interface=(\S+); member=(\S+))?")
-
-
-class DictEntry:
-    __slots__ = ("key", "value")
-
-    def __init__(self, key, value):
-        self.key, self.value = key, value
-
-
-VALUE_START_RE = re.compile(
-    r"\s*(?:string|signature|object|u?int(?:16|32|64)|byte|double|boolean|"
-    r"variant|array|dict|struct|unix|\]|\)|\})")
-
-
-def string_ends_here(text, i):
-    """dbus-monitor n'échappe pas les guillemets à l'intérieur des chaînes.
-
-    Un guillemet ne ferme donc la chaîne que s'il termine sa ligne et que la
-    ligne suivante commence par un mot-clé de valeur (ou si c'est la fin).
-    Exemple : le SMS « On dit "midi" ? » reste entier.
-    """
-    j = i + 1
-    while j < len(text) and text[j] in " \t\r":
-        j += 1
-    if j >= len(text):
-        return True
-    if text[j] != "\n":
-        return False
-    rest = text[j + 1:]
-    return not rest.strip() or bool(VALUE_START_RE.match(rest))
-
-
-def tokenize(text):
-    """Découpe le corps d'un message en jetons.
-
-    Les chaînes entre guillemets peuvent contenir des retours à la ligne et
-    des guillemets échappés ; elles sont rendues sous forme ('S', valeur).
-    """
-    tokens = []
-    i, n = 0, len(text)
-    while i < n:
-        c = text[i]
-        if c.isspace():
-            i += 1
-            continue
-        if c == '"':
-            i += 1
-            buf = []
-            while i < n:
-                ch = text[i]
-                if ch == '"' and string_ends_here(text, i):
-                    break
-                buf.append(ch)
-                i += 1
-            tokens.append(("S", "".join(buf)))
-            i += 1
-            continue
-        if c in "[]{}()":
-            tokens.append(("P", c))
-            i += 1
-            continue
+def _sig_split(sig):
+    """Splits a D-Bus signature into complete types."""
+    out, i = [], 0
+    while i < len(sig):
         j = i
-        while j < n and not text[j].isspace() and text[j] not in '[]{}()"':
+        while sig[j] == "a":
             j += 1
-        tokens.append(("W", text[i:j]))
-        i = j
-    return tokens
+        if sig[j] in "({":
+            depth = 0
+            while True:
+                if sig[j] in "({":
+                    depth += 1
+                elif sig[j] in ")}":
+                    depth -= 1
+                    if depth == 0:
+                        break
+                j += 1
+        out.append(sig[i:j + 1])
+        i = j + 1
+    return out
 
 
-class Parser:
-    def __init__(self, tokens):
-        self.t = tokens
-        self.i = 0
+_ALIGN = {"y": 1, "b": 4, "n": 2, "q": 2, "i": 4, "u": 4, "x": 8, "t": 8,
+          "d": 8, "s": 4, "o": 4, "g": 1, "v": 1, "a": 4, "(": 8, "{": 8,
+          "h": 4}
+_FMT = {"y": "B", "b": "I", "n": "h", "q": "H", "i": "i", "u": "I",
+        "x": "q", "t": "Q", "d": "d", "h": "I"}
 
-    def peek(self):
-        return self.t[self.i] if self.i < len(self.t) else (None, None)
 
-    def take(self):
-        tok = self.peek()
-        self.i += 1
-        return tok
+def _pad(buf, n):
+    buf.extend(b"\0" * (-len(buf) % n))
 
-    def parse_all(self):
-        values = []
-        while self.i < len(self.t):
-            values.append(self.value())
-        return values
 
-    def value(self):
-        kind, tok = self.take()
-        if kind != "W":
-            return tok
-        if tok == "string" or tok == "signature":
-            return self.take()[1]
-        if tok == "object":            # object path "..."
-            self.take()
-            return self.take()[1]
-        if tok in ("int16", "uint16", "int32", "uint32", "int64", "uint64",
-                   "byte"):
-            v = self.take()[1]
-            try:
-                return int(v, 0)
-            except (TypeError, ValueError):
-                return v
-        if tok == "double":
-            try:
-                return float(self.take()[1])
-            except (TypeError, ValueError):
+def _put(buf, t, v):
+    c = t[0]
+    _pad(buf, _ALIGN[c])
+    if c in _FMT:
+        buf.extend(struct.pack("<" + _FMT[c], int(v) if c != "d" else v))
+    elif c in "so":
+        b = v.encode("utf-8")
+        buf.extend(struct.pack("<I", len(b)) + b + b"\0")
+    elif c == "g":
+        b = v.encode("ascii")
+        buf.extend(struct.pack("<B", len(b)) + b + b"\0")
+    elif c == "v":
+        _put(buf, "g", v[0])
+        _put(buf, v[0], v[1])
+    elif c == "a":
+        elem = t[1:]
+        at = len(buf)
+        buf.extend(b"\0\0\0\0")
+        _pad(buf, _ALIGN[elem[0]])
+        start = len(buf)
+        for item in v:
+            _put(buf, elem, item)
+        struct.pack_into("<I", buf, at, len(buf) - start)
+    elif c in "({":
+        for sub, x in zip(_sig_split(t[1:-1]), v):
+            _put(buf, sub, x)
+
+
+def _get(data, pos, t, depth=0):
+    if depth > 32:                # the specification allows 64 levels in all
+        raise ValueError("D-Bus value nested too deep")
+    c = t[0]
+    pos += -pos % _ALIGN[c]
+    if c in _FMT:
+        size = struct.calcsize("<" + _FMT[c])
+        v = struct.unpack_from("<" + _FMT[c], data, pos)[0]
+        return (bool(v) if c == "b" else v), pos + size
+    if c in "so":
+        n = struct.unpack_from("<I", data, pos)[0]
+        return data[pos + 4:pos + 4 + n].decode("utf-8", "replace"), \
+            pos + 5 + n
+    if c == "g":
+        n = data[pos]
+        return data[pos + 1:pos + 1 + n].decode("ascii"), pos + 2 + n
+    if c == "v":
+        sig, pos = _get(data, pos, "g", depth + 1)
+        return _get(data, pos, sig, depth + 1)
+    if c == "a":
+        n = struct.unpack_from("<I", data, pos)[0]
+        pos += 4
+        elem = t[1:]
+        if elem == "y":           # byte array (notification images)
+            return bytes(data[pos:pos + n]), pos + n
+        pos += -pos % _ALIGN[elem[0]]
+        end, out = pos + n, []
+        while pos < end:
+            v, pos = _get(data, pos, elem, depth + 1)
+            out.append(v)
+        return (dict(out) if elem[0] == "{" else out), pos
+    if c in "({":
+        out = []
+        for sub in _sig_split(t[1:-1]):
+            v, pos = _get(data, pos, sub, depth + 1)
+            out.append(v)
+        return tuple(out), pos
+    raise ValueError("unsupported D-Bus type: %s" % t)
+
+
+def bus_address(bus):
+    if bus == "system":
+        return os.environ.get("DBUS_SYSTEM_BUS_ADDRESS") or \
+            "unix:path=/run/dbus/system_bus_socket"
+    return os.environ.get("DBUS_SESSION_BUS_ADDRESS") or \
+        "unix:path=/run/user/%d/dbus/user_bus_socket" % os.getuid()
+
+
+MAX_MESSAGE = 1 << 27     # the D-Bus specification's limit (128 MiB)
+
+
+class MiniBus:
+    """Minimal D-Bus connection: enough to ask the bus for the messages we
+    want and to read them, without any library."""
+
+    def __init__(self, address):
+        path = abstract = None
+        for part in address.split(";")[0].split(":", 1)[1].split(","):
+            k, _, v = part.partition("=")
+            if k == "path":
+                path = v
+            elif k == "abstract":
+                abstract = v
+        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.sock.connect(path if path else "\0" + abstract)
+        uid = str(os.getuid()).encode().hex().encode()
+        self.sock.sendall(b"\0AUTH EXTERNAL " + uid + b"\r\n")
+        if not self._line().startswith(b"OK"):
+            raise ConnectionError("D-Bus authentication refused")
+        self.sock.sendall(b"BEGIN\r\n")
+        self.serial = 0
+        self.buf = b""
+        self.hello = self.call("org.freedesktop.DBus", "Hello")
+
+    def _line(self):
+        out = b""
+        while not out.endswith(b"\r\n"):
+            ch = self.sock.recv(1)
+            if not ch:
+                break
+            out += ch
+        return out
+
+    def call(self, iface, member, sig="", args=()):
+        """Calls a method of the bus itself; returns the serial of the call."""
+        body = bytearray()
+        for t, v in zip(_sig_split(sig), args):
+            _put(body, t, v)
+        self.serial += 1
+        fields = [(1, ("o", "/org/freedesktop/DBus")), (2, ("s", iface)),
+                  (3, ("s", member)), (6, ("s", "org.freedesktop.DBus"))]
+        if sig:
+            fields.append((8, ("g", sig)))
+        head = bytearray(b"l\1\0\1")
+        head.extend(struct.pack("<II", len(body), self.serial))
+        _put(head, "a(yv)", fields)
+        _pad(head, 8)
+        self.sock.sendall(bytes(head) + bytes(body))
+        return self.serial
+
+    def receive(self):
+        """Next message (dict: type, header fields by number, args), or None
+        when the connection is closed."""
+        while True:
+            if len(self.buf) >= 16:
+                # Lengths are read in the message's own byte order, so that a
+                # big-endian message (skipped below) does not throw the
+                # stream out of step.
+                order = {b"l": "<", b"B": ">"}.get(self.buf[0:1])
+                if order is None:
+                    raise ConnectionError("invalid D-Bus message")
+                blen, _serial, flen = struct.unpack_from(order + "III",
+                                                         self.buf, 4)
+                hlen = 16 + flen + (-(16 + flen) % 8)
+                if hlen + blen > MAX_MESSAGE:
+                    raise ConnectionError("D-Bus message too long")
+                if len(self.buf) >= hlen + blen:
+                    data = self.buf[:hlen + blen]
+                    self.buf = self.buf[hlen + blen:]
+                    if data[0:1] != b"l":
+                        continue
+                    try:
+                        fields, _ = _get(data, 12, "a(yv)")
+                        msg = {k: v for k, v in fields}
+                        args, pos = [], hlen
+                        for t in _sig_split(msg.get(8, "")):
+                            v, pos = _get(data, pos, t)
+                            args.append(v)
+                    except Exception as exc:    # never crash on a message
+                        dbg("unreadable message:", exc)
+                        continue
+                    msg["type"], msg["args"] = data[1], args
+                    return msg
+            chunk = self.sock.recv(65536)
+            if not chunk:
                 return None
-        if tok == "boolean":
-            return self.take()[1] == "true"
-        if tok == "variant":
-            return self.value()
-        if tok == "unix":              # unix fd N
-            self.take()
-            self.take()
-            return None
-        if tok == "array":
-            if self.peek() == ("W", "of"):     # array of bytes
-                self.take()
-                self.take()
-                k, v = self.take()
-                if k == "S":
-                    return v
-                depth = 1
-                while depth and self.i < len(self.t):
-                    k, v = self.take()
-                    if (k, v) == ("P", "["):
-                        depth += 1
-                    elif (k, v) == ("P", "]"):
-                        depth -= 1
-                return b""
-            self.take()                        # [
-            items = []
-            while self.peek() not in (("P", "]"), (None, None)):
-                items.append(self.value())
-            self.take()                        # ]
-            if items and all(isinstance(x, DictEntry) for x in items):
-                return {x.key: x.value for x in items}
-            return items
-        if tok == "dict":                      # dict entry(
-            self.take()                        # "entry"
-            self.take()                        # (
-            key = self.value()
-            val = self.value()
-            if self.peek() == ("P", ")"):
-                self.take()
-            return DictEntry(key, val)
-        if tok == "struct":
-            self.take()                        # {
-            items = []
-            while self.peek() not in (("P", "}"), (None, None)):
-                items.append(self.value())
-            self.take()
-            return items
-        return tok
+            self.buf += chunk
 
 
-def parse_body(text):
-    try:
-        return Parser(tokenize(text)).parse_all()
-    except Exception as exc:  # analyse défensive : on ne plante jamais
-        dbg("échec d'analyse:", exc)
-        return []
+def _listen(conn, rules):
+    """Monitor mode where the bus allows it (the session bus does), else
+    ordinary match rules: signals reach every listener, and method calls
+    such as Notify need eavesdropping."""
+    def reply_to(serial):
+        while True:
+            m = conn.receive()
+            if m is None:
+                raise ConnectionError("bus closed")
+            if m["type"] in (2, 3) and m.get(5) == serial:
+                return m
+    reply_to(conn.hello)
+    s = conn.call("org.freedesktop.DBus.Monitoring", "BecomeMonitor", "asu",
+                  [rules, 0])
+    if reply_to(s)["type"] == 2:
+        return
+    for rule in rules:
+        if "type='signal'" not in rule:
+            rule += ",eavesdrop='true'"
+        r = reply_to(conn.call("org.freedesktop.DBus", "AddMatch", "s", [rule]))
+        if r["type"] != 2:
+            raise ConnectionError("rule refused: %s (%s)" % (rule, r.get(4, "")))
+
+
+_TYPES = {1: "method call", 4: "signal"}
 
 
 def monitor(bus, rules, on_message):
-    """Lance dbus-monitor et appelle on_message(header, args) par message.
-
-    Relance automatiquement dbus-monitor s'il s'arrête.
-    """
-    cmd = ["dbus-monitor", "--" + bus] + rules
+    """Calls on_message(header, args) for each message matching the rules,
+    forever; reconnects when the bus goes away."""
     while True:
-        dbg("lancement:", " ".join(cmd))
+        conn = None
         try:
-            proc = subprocess.Popen(cmd, stdout=subprocess.PIPE,
-                                    stderr=subprocess.PIPE,
-                                    encoding="utf-8", errors="replace")
-        except FileNotFoundError:
-            log("dbus-monitor introuvable, arrêt.")
-            sys.exit(1)
-        # Un message n'a pas de marque de fin : on le considère complet quand
-        # le suivant commence ou quand aucune ligne n'arrive pendant 0,3 s.
-        lines = queue.Queue()
-
-        def reader():
-            for ln in proc.stdout:
-                lines.put(ln)
-            lines.put(None)
-
-        threading.Thread(target=reader, daemon=True).start()
-        header, body = None, []
-
-        def flush():
+            conn = MiniBus(bus_address(bus))
+            _listen(conn, rules)
+            dbg("listening on the", bus, "bus")
+            while True:
+                msg = conn.receive()
+                if msg is None:
+                    break
+                if msg["type"] not in _TYPES:
+                    continue
+                header = {"type": _TYPES[msg["type"]],
+                          "path": msg.get(1, ""), "interface": msg.get(2, ""),
+                          "member": msg.get(3, ""), "sender": msg.get(7, "")}
+                try:
+                    on_message(header, msg["args"])
+                except Exception as exc:
+                    log("erreur de traitement:", exc)
+        except Exception as exc:
+            log("écoute du bus %s interrompue: %s" % (bus, exc))
+        if conn is not None:
             try:
-                on_message(header, parse_body("".join(body)))
-            except Exception as exc:
-                log("erreur de traitement:", exc)
-
-        while True:
-            try:
-                line = lines.get(timeout=0.3)
-            except queue.Empty:
-                if header:
-                    flush()
-                    header, body = None, []
-                continue
-            if line is None:
-                break
-            m = HEADER_RE.match(line)
-            if m:
-                if header:
-                    flush()
-                header = {
-                    "type": m.group(1), "sender": m.group(2),
-                    "destination": m.group(3), "serial": m.group(4),
-                    "reply_serial": m.group(5),
-                    "path": m.group(6), "interface": m.group(7),
-                    "member": m.group(8),
-                }
-                body = []
-            elif header is not None:
-                body.append(line)
-        if header:
-            flush()
-        err = proc.stderr.read().strip()
-        log("dbus-monitor (%s) s'est arrêté (code %s) %s"
-            % (bus, proc.wait(), err))
+                conn.sock.close()
+            except OSError:
+                pass
         time.sleep(5)
 
 
@@ -406,8 +438,10 @@ def drop(event):
             json.dump(event, fh, ensure_ascii=False)
         os.chmod(tmp, 0o666)
         os.rename(tmp, os.path.join(d, name))
-        log("événement déposé:", event.get("action"), event.get("key"),
-            "|", event.get("title", ""))
+        # The title (a contact's name) only goes to the log in debug mode.
+        log("événement déposé:", event.get("action"), event.get("kind"),
+            event.get("key"))
+        dbg("titre:", event.get("title", ""))
 
 
 def cleaner():
@@ -420,7 +454,10 @@ def cleaner():
             now = time.time()
             for f in os.listdir(d):
                 p = os.path.join(d, f)
-                if f.endswith(".json") or f.endswith(".tmp"):
+                # autostart.request too: left behind, it would make the
+                # Android app close at once when opened by hand.
+                if f.endswith(".json") or f.endswith(".tmp") \
+                        or f == "autostart.request":
                     if now - os.path.getmtime(p) > stale:
                         os.remove(p)
                         dbg("fichier périmé supprimé:", f)
@@ -464,7 +501,8 @@ def android_launchers():
             continue
         for n in names:
             p = os.path.join(d, n)
-            if n.endswith(".desktop"):
+            # AppSupport names its launcher files apkd_launcher_<package>-...
+            if n.endswith(".desktop") and n.startswith("apkd"):
                 text = _read(p)
                 if ANDROID_PACKAGE in text and OVERRIDE_MARK not in text:
                     found.append(p)
@@ -524,7 +562,8 @@ def apply_icon(hidden):
     try:
         for n in os.listdir(USER_APP_DIR):
             ov = os.path.join(USER_APP_DIR, n)
-            if n not in names and OVERRIDE_MARK in _read(ov):
+            if n not in names and n.startswith("apkd") \
+                    and OVERRIDE_MARK in _read(ov):
                 os.remove(ov)
                 report["changed"].append(ov)
     except OSError:
@@ -613,11 +652,12 @@ def watchdog():
     time.sleep(45)                      # laisser au relais le temps de démarrer seul
     while True:
         try:
-            current = android_session()
-            if current != session:
-                session, kicks = current, 0
             age = relay_state_age()
             stale = age is None or age > STATE_STALE_SECONDS
+            # Walking through /proc costs a little: only when the relay is silent.
+            current = android_session() if stale else session
+            if current != session:
+                session, kicks = current, 0
             if (current and stale and CFG["AUTOSTART_ANDROID"] == "1"
                     and kicks < KICKS_PER_ANDROID_SESSION
                     and time.time() - last_kick > KICK_INTERVAL_SECONDS):
@@ -650,16 +690,6 @@ def seen_recently(sig, window=8.0):
     _recent[sig] = now
     return False
 
-
-# --------------------------------------------------------------------------
-# Échos de Callbridge dans le centre de notifications Sailfish
-#
-# AppSupport recopie chaque notification Android dans le centre de
-# notifications de Sailfish : un SMS y apparaît donc deux fois. Le service
-# repère l'appel Notify de cette copie, lit dans la réponse le numéro que
-# Sailfish lui a attribué, puis la referme (CloseNotification). Garmin
-# Connect, lui, a déjà lu la notification côté Android : la montre la reçoit.
-# --------------------------------------------------------------------------
 
 # --------------------------------------------------------------------------
 # Choix des applications (fichier écrit par l'application de réglage)

@@ -29,13 +29,16 @@ $DX --dex --min-sdk-version=21 --output="$B/classes.dex" "$B/obj"
 (cd "$B" && aapt add unsigned.apk classes.dex >/dev/null)
 zipalign -f -p 4 "$B/unsigned.apk" "$B/aligned.apk"
 
+# KEYSTORE and KEYSTORE_PASSWORD name the signing key (the CI takes them from
+# the repository secrets). Without them, a key is created here on first run.
 KS=${KEYSTORE:-callbridge.keystore}
+PW=${KEYSTORE_PASSWORD:-callbridge}
 if [ ! -f "$KS" ]; then
-    keytool -genkeypair -keystore "$KS" -storepass callbridge -keypass callbridge \
+    keytool -genkeypair -keystore "$KS" -storepass "$PW" -keypass "$PW" \
         -alias callbridge -keyalg RSA -keysize 2048 -validity 10000 \
         -dname "CN=Callbridge, O=Callbridge, C=FR" >/dev/null 2>&1
 fi
-apksigner sign --ks "$KS" --ks-pass pass:callbridge --key-pass pass:callbridge \
+KS_PW="$PW" apksigner sign --ks "$KS" --ks-pass env:KS_PW --key-pass env:KS_PW \
     --out Callbridge.apk "$B/aligned.apk"
 apksigner verify Callbridge.apk
 echo "OK : $(pwd)/Callbridge.apk"

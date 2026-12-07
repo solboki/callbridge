@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.11.0 (7 December 2026)
+
+Security. The Sailfish service now reads D-Bus in binary form, on a connection of its own. It used to parse the text printed by `dbus-monitor`, which prints strings as they are: an SMS written for the purpose could close its own text and add a second, forged notification, shown on the watch under any name. `dbus-monitor` is no longer used.
+
+The test receiver of the Android app is closed to other Android apps, which could use it to post notifications under Callbridge's name. The test command given in the README still works, since it runs as root.
+
+Removing the package no longer leaves anything behind: the Android icon is shown again if it was hidden, and the Android relay is uninstalled with the package.
+
+New icon, cut out from the author's drawing.
+
+Smaller fixes: the wake-up marker of the Android relay is cleaned up (left behind, it made the Android app close at once when opened by hand); contact names no longer go to the service log outside debug mode; the service looks for Android only when the relay is silent; the service and the settings app find the Android launcher by the same rule.
+
+The README describes what the shared folder exposes to Android apps.
+
+
 ## 1.10.0 (7 November 2026)
 
 No more duplicate notifications on the phone, for good. The package now installs `/etc/appsupport.conf.d/95-callbridge.conf`, which puts Callbridge on the notification denylist of AppSupport's bridge. The bridge no longer copies Callbridge's notifications into Sailfish: no second sound, no banner, no entry in the events view. The watch still receives them, since the notification is untouched on the Android side. AppSupport must be restarted once for this to apply. The settings app shows whether the denylist is installed.

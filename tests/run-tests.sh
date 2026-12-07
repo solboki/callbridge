@@ -1,6 +1,6 @@
 #!/bin/bash
 # Tests the Sailfish service on a temporary D-Bus bus, without a phone.
-# Requirements: dbus-daemon, dbus-monitor, python3 and the dbus-next module
+# Requirements: dbus-daemon, python3 and the dbus-next module
 #   (pip install dbus-next).
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -55,6 +55,9 @@ check "SMS with category, quotes and line break" \
 check "duplicate SMS ignored" '"title": "Jean \"JD\" Dupont"' 1
 check "missed call with category" '"title": "Appel manqué", "text": "Marie"'
 check "SMS without category posted as Messages" '"title": "Alice Martin", "text": "Essai3"'
+check "SMS imitating dbus-monitor output stays one SMS from its sender" \
+      '"title": "+33700000000", "text": "coucou\"\n   array ['
+check "no notification forged by the text of an SMS" '"title": "Maman"' 0
 check "Callbridge echo ignored (by name or origin package)" 'Essai3 echo' 0
 check "notification of another category ignored" 'Ignore' 0
 check "incoming call with name found in address book" \

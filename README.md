@@ -193,6 +193,14 @@ If this command shows nothing, your Sailfish version restricts call signals to p
 devel-su appsupport-attach am broadcast -a org.callbridge.relay.POST -n org.callbridge.relay/.CommandReceiver -e title "Test" -e text "Hello"
 ```
 
+## Privacy and security
+
+Callbridge needs no root access and sends nothing over the network.
+
+The shared folder is its weak point, by design. Each SMS text and caller name spends a moment in `~/android_storage/Callbridge`, which Android sees as shared storage: an Android app that holds the storage permission can read these files, and can write its own, which the relay would post as notifications. A file normally lives for a second or two, and for two minutes at most when the Android relay is stopped. If you do not trust every Android app you gave storage access to, turn off SMS forwarding in "Forwarded apps".
+
+The Sailfish service reads notifications on the session bus, as any native app of the user can. It keeps no notification content: the log holds contact names only in debug mode.
+
 ## Known limitations
 
 You see the call on the watch, but you cannot answer or decline it from your wrist.
@@ -205,11 +213,13 @@ The name under which Sailfish posts missed calls without a category has only bee
 
 ## Uninstalling
 
-Uninstall the Android app first, with the "Uninstall Android app" button of the settings app, then the Sailfish package:
+Remove the Sailfish package, from Harpoon or in the terminal:
 
 ```
 devel-su pkcon remove callbridge
 ```
+
+Removing the package also uninstalls the Android app, as long as AppSupport is running, and shows its icon again if it was hidden. If the Android app is still there afterwards, uninstall it like any other Android app.
 
 Finally, delete the folder `~/android_storage/Callbridge` and `~/.config/callbridge`.
 
@@ -227,7 +237,7 @@ The script produces in `dist/` the APK and the RPM, both numbered, plus a source
 
 The APK is signed with a key created on the first run in `android/callbridge.keystore`. This key is deliberately not published in the repository. Keep it safe: Android refuses to update an app with an APK signed by a different key, and the old version must then be uninstalled first.
 
-To release a new version, change the version number in four places: `V=` in `make-dist.sh`, `Version:` in `rpm/callbridge.spec`, `VERSION` in `sailfish/callbridge-daemon`, and `versionCode` and `versionName` in `android/AndroidManifest.xml`. Add an entry to `CHANGELOG.md` and to the `%changelog` of the `.spec` file.
+To release a new version, change the version number in three places: `Version:` in `rpm/callbridge.spec`, `VERSION` in `sailfish/callbridge-daemon`, and `versionCode` and `versionName` in `android/AndroidManifest.xml`. Add an entry to `CHANGELOG.md` and to the `%changelog` of the `.spec` file. `make-dist.sh` reads the version from the spec file and stops if the others disagree.
 
 ## Tests
 
@@ -242,7 +252,7 @@ pip install dbus-next
 
 | Folder | Content |
 |---|---|
-| `sailfish/` | The service (Python, needing only `python3` and `dbus-monitor`), its systemd unit and the settings template. |
+| `sailfish/` | The service (Python, needing only `python3`), its systemd unit and the settings template. |
 | `sailfish/app/` | The settings app: Silica interface (QML) and Python backend (PyOtherSide). |
 | `android/` | The Android app, in Java, without external libraries, and its build script. |
 | `icons/` | The project icon in the Sailfish OS shape, in every size used. |
