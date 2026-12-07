@@ -76,7 +76,8 @@ final class Notifier {
                     text = ev.optString("label", "Appel entrant") + " · " + number;
                 }
             }
-            post(ctx, key, kind, title, text, ev.optString("category", ""));
+            post(ctx, key, kind, title, text, ev.optString("category", ""),
+                    decodeIcon(ev.optString("icon_png", "")), ev.optString("icon_as", "large"));
         }
         return true;
     }
@@ -118,7 +119,21 @@ final class Notifier {
     }
 
     static void post(Context ctx, String key, String kind, String title, String text) {
-        post(ctx, key, kind, title, text, "");
+        post(ctx, key, kind, title, text, "", null, "");
+    }
+
+    /** PNG picture carried by the event in base64, or null. */
+    static android.graphics.Bitmap decodeIcon(String b64) {
+        if (b64 == null || b64.length() == 0 || b64.length() > 400000) {
+            return null;
+        }
+        try {
+            byte[] raw = android.util.Base64.decode(b64, android.util.Base64.DEFAULT);
+            return android.graphics.BitmapFactory.decodeByteArray(raw, 0, raw.length);
+        } catch (Exception e) {
+            Log.w(RelayService.TAG, "unreadable icon: " + e);
+            return null;
+        }
     }
 
     /**
@@ -129,7 +144,7 @@ final class Notifier {
      * itself; otherwise it follows the kind of event.
      */
     static void post(Context ctx, String key, String kind, String title, String text,
-                     String category) {
+                     String category, android.graphics.Bitmap icon, String iconAs) {
         NotificationManager nm =
                 (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
 
@@ -163,6 +178,20 @@ final class Notifier {
             b.setCategory(Notification.CATEGORY_MESSAGE);
         } else if ("other".equals(kind)) {
             b.setCategory(Notification.CATEGORY_EMAIL);
+        }
+
+        // Trial: where does the watch app take a picture from, if anywhere?
+        if (icon != null) {
+            if (iconAs.contains("large")) {
+                b.setLargeIcon(icon);
+            }
+            if (iconAs.contains("small")) {
+                b.setSmallIcon(android.graphics.drawable.Icon.createWithBitmap(icon));
+            }
+            if (iconAs.contains("picture")) {
+                b.setStyle(new Notification.BigPictureStyle().bigPicture(icon)
+                        .setSummaryText(text));
+            }
         }
 
         nm.notify(idFor(key), b.build());
