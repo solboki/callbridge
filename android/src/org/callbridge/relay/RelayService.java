@@ -43,7 +43,6 @@ public class RelayService extends Service {
     static volatile long lastEventAt = 0;
     static volatile String lastEventTitle = "";
     static volatile boolean running = false;
-    static volatile String lastError = "";
 
     /** Last events handled, newest first, for diagnosis: "15:31:02 call Jean (1.2 s)". */
     static final java.util.LinkedList<String> recent = new java.util.LinkedList<String>();
@@ -81,7 +80,7 @@ public class RelayService extends Service {
     private FileObserver observer;
     private File dir;
 
-    /** Trial builds under another package name use a folder of their own. */
+    /** A build under another package name (PACKAGE in build.sh) uses a folder of its own. */
     static volatile String dirName = DIR_NAME;
 
     static void init(Context ctx) {
@@ -289,7 +288,6 @@ public class RelayService extends Service {
             st.put("storage", granted(ctx, "android.permission.WRITE_EXTERNAL_STORAGE"));
             st.put("contacts", granted(ctx, "android.permission.READ_CONTACTS"));
             st.put("last_event", lastEventAt);
-            st.put("last_error", lastError);
             st.put("recent", new org.json.JSONArray(recentLines()));
             st.put("ts", System.currentTimeMillis());
             File d = exchangeDir();

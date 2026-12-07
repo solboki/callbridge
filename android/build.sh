@@ -14,7 +14,8 @@ mkdir -p "$B/gen" "$B/obj"
 python3 make_icons.py
 
 # 1. Resources and R.java
-# PACKAGE builds the same app under another Android package name (trial).
+# PACKAGE builds the same app under another Android package name, to try out
+# how a watch app treats it; the published app is never built that way.
 aapt package -f -m -J "$B/gen" -M AndroidManifest.xml -S res -I "$SDK" \
     ${PACKAGE:+--rename-manifest-package "$PACKAGE"} -F "$B/unsigned.apk"
 

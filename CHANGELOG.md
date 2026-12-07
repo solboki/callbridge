@@ -4,7 +4,7 @@
 
 Choose the icon the watch shows for each forwarded app. The "Forwarded apps" page has a new "Icon on the watch" setting under each app that is turned on: Automatic, Message, Mail or Calendar. Left on Automatic, mail apps and accounts get the envelope, calendar apps the calendar, and the others the message bubble.
 
-These are the only three icons available. Garmin Connect sends an app's own icon only for the apps it knows; for the others, Callbridge included, it picks a generic icon from the Android category of the notification. Some twenty categories were tried on a Fenix 8: only "email" and "event" give an icon of their own, and everything else, calls included, shows the message bubble.
+These are the only three icons available. The watch gets an app's own icon from a Garmin online service, by the app's Android package name, so only apps in Garmin's catalogue have one. For the others, Callbridge included, Garmin Connect picks a generic icon from the Android category of the notification. Some twenty categories were tried on a Fenix 8: only "email" and "event" give an icon of their own, and everything else, calls included, shows the message bubble. Pictures attached to the notification, Android's call style and the package name of Android's dialer were tried as well, without effect.
 
 Other native apps used to reach the watch with the envelope icon; unless they look like a mail or calendar app, they now show the message bubble until you choose otherwise.
 
